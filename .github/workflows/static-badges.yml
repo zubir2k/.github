@@ -72,8 +72,12 @@ jobs:
             followers="$(
               gh api "users/${{ github.repository_owner }}" --jq '.followers // "0"' 2>/dev/null || echo "0"
             )"
+            repo_stars_json="$(mktemp)"
+            gh api --paginate "users/${{ github.repository_owner }}/repos?per_page=100" \
+              --jq '.[] | select(.name | startswith("homeassistant-")) | {(.name): .stargazers_count}' \
+              | jq -s 'add // {}' > "${repo_stars_json}"
             version="profile"
-            python3 ../badge-gen/scripts/generate_badges.py --profile --out-dir "${badges_dir}" --followers "${followers}"
+            python3 ../badge-gen/scripts/generate_badges.py --profile --out-dir "${badges_dir}" --followers "${followers}" --repo-stars-json "${repo_stars_json}"
           else
             manifest_version="$(jq -r '.version // empty' "${manifest_path}")"
             latest_tag="$(

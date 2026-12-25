@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 from pathlib import Path
 from xml.sax.saxutils import escape
 
@@ -190,6 +191,35 @@ def render_social_badge_svg(
     )
 
 
+def render_flat_square_star_svg(count: str) -> str:
+    """Render a shields.io flat-square ⭐ | <count> SVG badge."""
+    safe_count = escape(count)
+    safe_title = escape(f"⭐: {count}")
+    left_w = 21
+    msg_w = max(7, _estimate_text_width(count))
+    right_w = msg_w + 10
+    total_w = left_w + right_w
+    msg_x10 = round((left_w + (right_w / 2.0)) * 10)
+    msg_w10 = msg_w * 10
+
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{total_w}" height="20" '
+        f'role="img" aria-label="{safe_title}">\n'
+        f"  <title>{safe_title}</title>\n"
+        '  <g shape-rendering="crispEdges">\n'
+        f'    <rect width="{left_w}" height="20" fill="#555"/>\n'
+        f'    <rect x="{left_w}" width="{right_w}" height="20" fill="#007ec6"/>\n'
+        "  </g>\n"
+        '  <g fill="#fff" text-anchor="middle" '
+        'font-family="Verdana,Geneva,DejaVu Sans,sans-serif" '
+        'text-rendering="geometricPrecision" font-size="110">\n'
+        '    <text x="115" y="140" textLength="110" transform="scale(.1)">⭐</text>\n'
+        f'    <text x="{msg_x10}" y="140" textLength="{msg_w10}" transform="scale(.1)">{safe_count}</text>\n'
+        "  </g>\n"
+        "</svg>\n"
+    )
+
+
 def generate_badges(
     out_dir: Path,
     *,
@@ -197,6 +227,7 @@ def generate_badges(
     installs: str | None = None,
     stars: str | None = None,
     followers: str | None = None,
+    repo_stars: dict[str, int] | None = None,
     hacs_default: bool = True,
     profile_mode: bool = False,
     extra: str | None = None,
@@ -216,6 +247,11 @@ def generate_badges(
                 encoding="utf-8",
             )
             written.append(fol_target)
+        if repo_stars:
+            for repo_name, count in sorted(repo_stars.items()):
+                star_target = out_dir / f"stars-{repo_name}.svg"
+                star_target.write_text(render_flat_square_star_svg(str(count)), encoding="utf-8")
+                written.append(star_target)
         return written
 
     specs = [
@@ -256,10 +292,15 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--installs", default="0", help="Active install count from HA Analytics.")
     parser.add_argument("--stars", default="0", help="GitHub repository star count.")
     parser.add_argument("--followers", default="", help="GitHub user follower count (profile mode).")
+    parser.add_argument("--repo-stars-json", default="", help="JSON file mapping repo name to star count.")
     parser.add_argument("--profile", action="store_true", help="Generate profile badges (followers, gist).")
     parser.add_argument("--no-hacs-default", action="store_true", help="Omit hacs-default.svg.")
     parser.add_argument("--extra", default="", help="Optional extra badge 'filename|label|msg|color'.")
     args = parser.parse_args(argv)
+
+    repo_stars = None
+    if args.repo_stars_json.strip():
+        repo_stars = json.loads(Path(args.repo_stars_json).read_text(encoding="utf-8"))
 
     written = generate_badges(
         Path(args.out_dir),
@@ -267,6 +308,7 @@ def main(argv: list[str] | None = None) -> int:
         installs=args.installs.strip() or "0",
         stars=args.stars.strip() or "0",
         followers=args.followers.strip() or "0",
+        repo_stars=repo_stars,
         hacs_default=not args.no_hacs_default,
         profile_mode=args.profile,
         extra=args.extra.strip() or None,
