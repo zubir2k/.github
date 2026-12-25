@@ -27,10 +27,15 @@ ICONS: dict[str, tuple[str, str]] = {
     "home-assistant": (
         "0 0 24 24",
         (
-            "M11.17 2.25L2.25 11.17h2.7v9.58a1 1 0 0 0 1 1h5.1v-5.7a1 1 0 0 1 "
-            "1-1h0a1 1 0 0 1 1 1v5.7h5.1a1 1 0 0 0 1-1v-9.58h2.6L12.83 2.25a1.18 "
-            "1.18 0 0 0-1.66 0zM9.2 14.3a1.75 1.75 0 1 1 0-3.5 1.75 1.75 0 0 1 "
-            "0 3.5zm5.6-1.9a1.75 1.75 0 1 1 0-3.5 1.75 1.75 0 0 1 0 3.5z"
+            "M22.939 10.627 13.061.749a1.505 1.505 0 0 0-2.121 0l-9.879 9.878"
+            "C.478 11.21 0 12.363 0 13.187v9c0 .826.675 1.5 1.5 1.5h9.227"
+            "l-4.063-4.062a2.034 2.034 0 0 1-.664.113c-1.13 0-2.05-.92-2.05-2.05"
+            "s.92-2.05 2.05-2.05 2.05.92 2.05 2.05c0 .233-.041.456-.113.665"
+            "l3.163 3.163V9.928a2.05 2.05 0 0 1-1.15-1.84c0-1.13.92-2.05 2.05-2.05"
+            "s2.05.92 2.05 2.05a2.05 2.05 0 0 1-1.15 1.84v8.127l3.146-3.146"
+            "A2.051 2.051 0 0 1 18 12.239c1.13 0 2.05.92 2.05 2.05s-.92 2.05-2.05 2.05"
+            "c-.25 0-.488-.047-.709-.13L12.9 20.602v3.088h9.6c.825 0 1.5-.675 "
+            "1.5-1.5v-9c0-.825-.477-1.977-1.061-2.561z"
         ),
     ),
 }
@@ -127,6 +132,50 @@ def render_badge_svg(
     )
 
 
+def render_social_stars_svg(stars: str) -> str:
+    """Render a shields.io social-style GitHub Stars SVG badge."""
+    safe_stars = escape(stars)
+    safe_title = escape(f"Stars: {stars}")
+    _, github_path = ICONS["github"]
+
+    left_w = 54
+    right_w = max(21, _estimate_text_width(stars) + 10)
+    gap = 6
+    right_x = left_w + gap
+    total_w = right_x + right_w + 1
+    msg_x10 = round((right_x + (right_w / 2.0)) * 10)
+    msg_w10 = max(10, _estimate_text_width(stars)) * 10
+
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{total_w}" height="20" '
+        f'role="img" aria-label="{safe_title}">\n'
+        f"  <title>{safe_title}</title>\n"
+        '  <linearGradient id="a" x2="0" y2="100%">\n'
+        '    <stop offset="0" stop-color="#fcfcfc" stop-opacity="0"/>\n'
+        '    <stop offset="1" stop-opacity=".1"/>\n'
+        "  </linearGradient>\n"
+        '  <g stroke="#d5d5d5">\n'
+        f'    <rect stroke="#d5d5d5" fill="#fcfcfc" x=".5" y=".5" width="{left_w}" height="19" rx="2"/>\n'
+        f'    <rect stroke="none" fill="url(#a)" x=".5" y=".5" width="{left_w}" height="19" rx="2"/>\n'
+        f'    <rect x="{right_x + 0.5}" y=".5" width="{right_w}" height="19" rx="2" fill="#fafafa"/>\n'
+        f'    <rect x="{right_x}" y="7.5" width=".5" height="5" stroke="#fafafa"/>\n'
+        f'    <path d="M{right_x + 0.5} 6.5 l-3 3v1 l3 3" fill="#fafafa"/>\n'
+        "  </g>\n"
+        '  <svg x="5" y="3" width="14" height="14" viewBox="0 0 24 24" fill="#181717" aria-hidden="true">\n'
+        f'    <path d="{escape(github_path)}"/>\n'
+        "  </svg>\n"
+        '  <g fill="#333" text-anchor="middle" '
+        'font-family="Helvetica Neue,Helvetica,Arial,sans-serif" '
+        'text-rendering="geometricPrecision" font-weight="700" font-size="110">\n'
+        '    <text aria-hidden="true" x="355" y="150" fill="#fff" transform="scale(.1)" textLength="270">Stars</text>\n'
+        '    <text x="355" y="140" transform="scale(.1)" textLength="270">Stars</text>\n'
+        f'    <text aria-hidden="true" x="{msg_x10}" y="150" fill="#fff" transform="scale(.1)" textLength="{msg_w10}">{safe_stars}</text>\n'
+        f'    <text x="{msg_x10}" y="140" transform="scale(.1)" textLength="{msg_w10}">{safe_stars}</text>\n'
+        "  </g>\n"
+        "</svg>\n"
+    )
+
+
 def generate_badges(
     out_dir: Path,
     *,
@@ -141,17 +190,15 @@ def generate_badges(
     written: list[Path] = []
 
     specs: list[tuple[str, str, str, str, str | None]] = [
-        ("hacs-integration.svg", "HACS", "Integration", "#41BDF5", None),
+        ("hacs-integration.svg", "Marketplace", "Integration", "#41BDF5", None),
         ("belanja-coffee.svg", "Belanja", "Coffee", "#ca8a04", None),
     ]
     if hacs_default:
-        specs.append(("hacs-default.svg", "HACS", "Default", "#41BDF5", None))
+        specs.append(("hacs-default.svg", "Marketplace", "Default", "#41BDF5", None))
     if version:
         specs.append(("release.svg", "GitHub Release", version, "#007ec6", "github"))
     if installs:
         specs.append(("installs.svg", "Download Count", f"{installs} installs", "#41BDF5", "home-assistant"))
-    if stars:
-        specs.append(("stars.svg", "stars", stars, "#d97706", "github"))
     if extra:
         parts = [p.strip() for p in extra.split("|")]
         if len(parts) == 4:
@@ -161,6 +208,11 @@ def generate_badges(
         target = out_dir / filename
         target.write_text(render_badge_svg(label, msg, color, icon=icon), encoding="utf-8")
         written.append(target)
+
+    if stars is not None:
+        stars_target = out_dir / "stars.svg"
+        stars_target.write_text(render_social_stars_svg(stars), encoding="utf-8")
+        written.append(stars_target)
 
     return written
 
