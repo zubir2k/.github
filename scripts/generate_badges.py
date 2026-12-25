@@ -182,14 +182,28 @@ def generate_badges(
     version: str | None = None,
     installs: str | None = None,
     stars: str | None = None,
+    followers: str | None = None,
     hacs_default: bool = True,
+    profile_mode: bool = False,
     extra: str | None = None,
 ) -> list[Path]:
     """Generate static SVG badge files in `out_dir`."""
     out_dir.mkdir(parents=True, exist_ok=True)
     written: list[Path] = []
 
-    specs: list[tuple[str, str, str, str, str | None]] = [
+    if profile_mode:
+        specs: list[tuple[str, str, str, str, str | None]] = [
+            ("gist.svg", "Github", "Gist", "#007ec6", "github"),
+        ]
+        if followers is not None:
+            specs.append(("followers.svg", "followers", followers, "#007ec6", "github"))
+        for filename, label, msg, color, icon in specs:
+            target = out_dir / filename
+            target.write_text(render_badge_svg(label, msg, color, icon=icon), encoding="utf-8")
+            written.append(target)
+        return written
+
+    specs = [
         ("hacs-integration.svg", "Marketplace", "Integration", "#41BDF5", None),
         ("belanja-coffee.svg", "Belanja", "Coffee", "#ca8a04", None),
     ]
@@ -223,6 +237,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--version", default="", help="Latest release tag (e.g. v0.4.10).")
     parser.add_argument("--installs", default="0", help="Active install count from HA Analytics.")
     parser.add_argument("--stars", default="0", help="GitHub repository star count.")
+    parser.add_argument("--followers", default="", help="GitHub user follower count (profile mode).")
+    parser.add_argument("--profile", action="store_true", help="Generate profile badges (followers, gist).")
     parser.add_argument("--no-hacs-default", action="store_true", help="Omit hacs-default.svg.")
     parser.add_argument("--extra", default="", help="Optional extra badge 'filename|label|msg|color'.")
     args = parser.parse_args(argv)
@@ -232,7 +248,9 @@ def main(argv: list[str] | None = None) -> int:
         version=args.version.strip() or None,
         installs=args.installs.strip() or "0",
         stars=args.stars.strip() or "0",
+        followers=args.followers.strip() or "0",
         hacs_default=not args.no_hacs_default,
+        profile_mode=args.profile,
         extra=args.extra.strip() or None,
     )
     for path in written:

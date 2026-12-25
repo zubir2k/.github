@@ -47,31 +47,16 @@ jobs:
           cd repo
 
           domain="${INPUT_DOMAIN}"
-          if [[ -z "${domain}" ]]; then
-            manifest_path="$(find custom_components -maxdepth 2 -name manifest.json | head -n 1)"
-            domain="$(jq -r '.domain' "${manifest_path}")"
-          else
+          if [[ -z "${domain}" ]] && [[ -d custom_components ]]; then
+            manifest_path="$(find custom_components -maxdepth 2 -name manifest.json | head -n 1 || true)"
+            if [[ -n "${manifest_path}" ]]; then
+              domain="$(jq -r '.domain' "${manifest_path}")"
+            fi
+          elif [[ -n "${domain}" ]]; then
             manifest_path="custom_components/${domain}/manifest.json"
+          else
+            manifest_path=""
           fi
-
-          manifest_version="$(jq -r '.version // empty' "${manifest_path}")"
-          latest_tag="$(
-            gh api "repos/${{ github.repository }}/releases/latest" --jq '.tag_name // empty' 2>/dev/null || true
-          )"
-          version="${latest_tag:-v${manifest_version}}"
-
-          installs="$(
-            curl -fsSL --max-time 15 https://analytics.home-assistant.io/custom_integrations.json \
-              | jq -r --arg d "${domain}" '.[$d].total // "0"' 2>/dev/null || echo "0"
-          )"
-          stars="$(
-            gh api "repos/${{ github.repository }}" --jq '.stargazers_count // "0"' 2>/dev/null || echo "0"
-          )"
-
-          in_hacs_default="$(
-            curl -fsSL --max-time 15 https://raw.githubusercontent.com/hacs/default/master/integration \
-              | jq -r --arg r "${{ github.repository }}" 'index($r) != null' 2>/dev/null || echo "true"
-          )"
 
           badges_dir="$(mktemp -d)"
           if git fetch origin badges:badges 2>/dev/null; then
@@ -83,14 +68,41 @@ jobs:
               "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git"
           fi
 
-          args=(--out-dir "${badges_dir}" --version "${version}" --installs "${installs}" --stars "${stars}")
-          if [[ "${in_hacs_default}" != "true" ]]; then
-            args+=(--no-hacs-default)
+          if [[ -z "${manifest_path}" ]]; then
+            followers="$(
+              gh api "users/${{ github.repository_owner }}" --jq '.followers // "0"' 2>/dev/null || echo "0"
+            )"
+            version="profile"
+            python3 ../badge-gen/scripts/generate_badges.py --profile --out-dir "${badges_dir}" --followers "${followers}"
+          else
+            manifest_version="$(jq -r '.version // empty' "${manifest_path}")"
+            latest_tag="$(
+              gh api "repos/${{ github.repository }}/releases/latest" --jq '.tag_name // empty' 2>/dev/null || true
+            )"
+            version="${latest_tag:-v${manifest_version}}"
+
+            installs="$(
+              curl -fsSL --max-time 15 https://analytics.home-assistant.io/custom_integrations.json \
+                | jq -r --arg d "${domain}" '.[$d].total // "0"' 2>/dev/null || echo "0"
+            )"
+            stars="$(
+              gh api "repos/${{ github.repository }}" --jq '.stargazers_count // "0"' 2>/dev/null || echo "0"
+            )"
+
+            in_hacs_default="$(
+              curl -fsSL --max-time 15 https://raw.githubusercontent.com/hacs/default/master/integration \
+                | jq -r --arg r "${{ github.repository }}" 'index($r) != null' 2>/dev/null || echo "true"
+            )"
+
+            args=(--out-dir "${badges_dir}" --version "${version}" --installs "${installs}" --stars "${stars}")
+            if [[ "${in_hacs_default}" != "true" ]]; then
+              args+=(--no-hacs-default)
+            fi
+            if [[ -n "${INPUT_EXTRA}" ]]; then
+              args+=(--extra "${INPUT_EXTRA}")
+            fi
+            python3 ../badge-gen/scripts/generate_badges.py "${args[@]}"
           fi
-          if [[ -n "${INPUT_EXTRA}" ]]; then
-            args+=(--extra "${INPUT_EXTRA}")
-          fi
-          python3 ../badge-gen/scripts/generate_badges.py "${args[@]}"
 
           cd "${badges_dir}"
           git config user.name "github-actions[bot]"
