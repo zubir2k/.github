@@ -8,6 +8,11 @@ on:
         required: false
         default: ""
         type: string
+      extra_badge:
+        description: "Optional extra badge 'filename|label|msg|color'"
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: write
@@ -36,6 +41,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           INPUT_DOMAIN: ${{ inputs.domain }}
+          INPUT_EXTRA: ${{ inputs.extra_badge }}
         run: |
           set -euo pipefail
           cd repo
@@ -80,6 +86,9 @@ jobs:
           args=(--out-dir "${badges_dir}" --version "${version}" --installs "${installs}" --stars "${stars}")
           if [[ "${in_hacs_default}" != "true" ]]; then
             args+=(--no-hacs-default)
+          fi
+          if [[ -n "${INPUT_EXTRA}" ]]; then
+            args+=(--extra "${INPUT_EXTRA}")
           fi
           python3 ../badge-gen/scripts/generate_badges.py "${args[@]}"
 

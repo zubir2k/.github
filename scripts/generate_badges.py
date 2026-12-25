@@ -134,6 +134,7 @@ def generate_badges(
     installs: str | None = None,
     stars: str | None = None,
     hacs_default: bool = True,
+    extra: str | None = None,
 ) -> list[Path]:
     """Generate static SVG badge files in `out_dir`."""
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -151,6 +152,10 @@ def generate_badges(
         specs.append(("installs.svg", "Download Count", f"{installs} installs", "#41BDF5", "home-assistant"))
     if stars:
         specs.append(("stars.svg", "stars", stars, "#d97706", "github"))
+    if extra:
+        parts = [p.strip() for p in extra.split("|")]
+        if len(parts) == 4:
+            specs.append((parts[0], parts[1], parts[2], parts[3], None))
 
     for filename, label, msg, color, icon in specs:
         target = out_dir / filename
@@ -167,6 +172,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--installs", default="0", help="Active install count from HA Analytics.")
     parser.add_argument("--stars", default="0", help="GitHub repository star count.")
     parser.add_argument("--no-hacs-default", action="store_true", help="Omit hacs-default.svg.")
+    parser.add_argument("--extra", default="", help="Optional extra badge 'filename|label|msg|color'.")
     args = parser.parse_args(argv)
 
     written = generate_badges(
@@ -175,6 +181,7 @@ def main(argv: list[str] | None = None) -> int:
         installs=args.installs.strip() or "0",
         stars=args.stars.strip() or "0",
         hacs_default=not args.no_hacs_default,
+        extra=args.extra.strip() or None,
     )
     for path in written:
         print(path)
