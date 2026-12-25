@@ -1,0 +1,95 @@
+name: Static Badges Reusable Workflow
+
+on:
+  workflow_call:
+    inputs:
+      domain:
+        description: "Integration domain (auto-detected from custom_components/*/manifest.json if omitted)"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  update-badges:
+    name: Generate & push static SVG badges
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out caller repository
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 1
+          path: repo
+
+      - name: Check out badge generator
+        uses: actions/checkout@v4
+        with:
+          repository: zubir2k/.github
+          ref: main
+          fetch-depth: 1
+          path: badge-gen
+
+      - name: Generate and publish badges to orphan badges branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_DOMAIN: ${{ inputs.domain }}
+        run: |
+          set -euo pipefail
+          cd repo
+
+          domain="${INPUT_DOMAIN}"
+          if [[ -z "${domain}" ]]; then
+            manifest_path="$(find custom_components -maxdepth 2 -name manifest.json | head -n 1)"
+            domain="$(jq -r '.domain' "${manifest_path}")"
+          else
+            manifest_path="custom_components/${domain}/manifest.json"
+          fi
+
+          manifest_version="$(jq -r '.version // empty' "${manifest_path}")"
+          latest_tag="$(
+            gh api "repos/${{ github.repository }}/releases/latest" --jq '.tag_name // empty' 2>/dev/null || true
+          )"
+          version="${latest_tag:-v${manifest_version}}"
+
+          installs="$(
+            curl -fsSL --max-time 15 https://analytics.home-assistant.io/custom_integrations.json \
+              | jq -r --arg d "${domain}" '.[$d].total // "0"' 2>/dev/null || echo "0"
+          )"
+          stars="$(
+            gh api "repos/${{ github.repository }}" --jq '.stargazers_count // "0"' 2>/dev/null || echo "0"
+          )"
+
+          in_hacs_default="$(
+            curl -fsSL --max-time 15 https://raw.githubusercontent.com/hacs/default/master/integration \
+              | jq -r --arg r "${{ github.repository }}" 'index($r) != null' 2>/dev/null || echo "true"
+          )"
+
+          badges_dir="$(mktemp -d)"
+          if git fetch origin badges:badges 2>/dev/null; then
+            git worktree add "${badges_dir}" badges
+          else
+            git -C "${badges_dir}" init
+            git -C "${badges_dir}" checkout --orphan badges
+            git -C "${badges_dir}" remote add origin \
+              "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git"
+          fi
+
+          args=(--out-dir "${badges_dir}" --version "${version}" --installs "${installs}" --stars "${stars}")
+          if [[ "${in_hacs_default}" != "true" ]]; then
+            args+=(--no-hacs-default)
+          fi
+          python3 ../badge-gen/scripts/generate_badges.py "${args[@]}"
+
+          cd "${badges_dir}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- *.svg
+          if git diff --cached --quiet; then
+            echo "No badge changes to publish."
+            exit 0
+          fi
+          git commit -m "chore(badges): update static SVG badges (${version})"
+          git push origin badges
