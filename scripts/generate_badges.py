@@ -132,19 +132,33 @@ def render_badge_svg(
     )
 
 
-def render_social_stars_svg(stars: str) -> str:
-    """Render a shields.io social-style GitHub Stars SVG badge."""
-    safe_stars = escape(stars)
-    safe_title = escape(f"Stars: {stars}")
+def render_social_badge_svg(
+    label: str,
+    count: str,
+    *,
+    left_w: int | None = None,
+    label_w10: int | None = None,
+    label_x10: int | None = None,
+) -> str:
+    """Render a shields.io social-style GitHub SVG badge (Stars / Followers)."""
+    safe_label = escape(label)
+    safe_count = escape(count)
+    safe_title = escape(f"{label}: {count}")
     _, github_path = ICONS["github"]
 
-    left_w = 54
-    right_w = max(21, _estimate_text_width(stars) + 10)
+    if label_w10 is None:
+        label_w10 = _estimate_text_width(label) * 10
+    if left_w is None:
+        left_w = round(label_w10 / 10) + 27
+    if label_x10 is None:
+        label_x10 = round((22 + (label_w10 / 20.0)) * 10)
+
+    right_w = max(21, _estimate_text_width(count) + 10)
     gap = 6
     right_x = left_w + gap
     total_w = right_x + right_w + 1
     msg_x10 = round((right_x + (right_w / 2.0)) * 10)
-    msg_w10 = max(10, _estimate_text_width(stars)) * 10
+    msg_w10 = max(10, _estimate_text_width(count)) * 10
 
     return (
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{total_w}" height="20" '
@@ -167,10 +181,10 @@ def render_social_stars_svg(stars: str) -> str:
         '  <g fill="#333" text-anchor="middle" '
         'font-family="Helvetica Neue,Helvetica,Arial,sans-serif" '
         'text-rendering="geometricPrecision" font-weight="700" font-size="110">\n'
-        '    <text aria-hidden="true" x="355" y="150" fill="#fff" transform="scale(.1)" textLength="270">Stars</text>\n'
-        '    <text x="355" y="140" transform="scale(.1)" textLength="270">Stars</text>\n'
-        f'    <text aria-hidden="true" x="{msg_x10}" y="150" fill="#fff" transform="scale(.1)" textLength="{msg_w10}">{safe_stars}</text>\n'
-        f'    <text x="{msg_x10}" y="140" transform="scale(.1)" textLength="{msg_w10}">{safe_stars}</text>\n'
+        f'    <text aria-hidden="true" x="{label_x10}" y="150" fill="#fff" transform="scale(.1)" textLength="{label_w10}">{safe_label}</text>\n'
+        f'    <text x="{label_x10}" y="140" transform="scale(.1)" textLength="{label_w10}">{safe_label}</text>\n'
+        f'    <text aria-hidden="true" x="{msg_x10}" y="150" fill="#fff" transform="scale(.1)" textLength="{msg_w10}">{safe_count}</text>\n'
+        f'    <text x="{msg_x10}" y="140" transform="scale(.1)" textLength="{msg_w10}">{safe_count}</text>\n'
         "  </g>\n"
         "</svg>\n"
     )
@@ -192,15 +206,16 @@ def generate_badges(
     written: list[Path] = []
 
     if profile_mode:
-        specs: list[tuple[str, str, str, str, str | None]] = [
-            ("gist.svg", "Github", "Gist", "#007ec6", "github"),
-        ]
+        gist_target = out_dir / "gist.svg"
+        gist_target.write_text(render_badge_svg("Github", "Gist", "#007ec6", icon="github"), encoding="utf-8")
+        written.append(gist_target)
         if followers is not None:
-            specs.append(("followers.svg", "followers", followers, "#007ec6", "github"))
-        for filename, label, msg, color, icon in specs:
-            target = out_dir / filename
-            target.write_text(render_badge_svg(label, msg, color, icon=icon), encoding="utf-8")
-            written.append(target)
+            fol_target = out_dir / "followers.svg"
+            fol_target.write_text(
+                render_social_badge_svg("Followers", followers, left_w=78, label_w10=510, label_x10=475),
+                encoding="utf-8",
+            )
+            written.append(fol_target)
         return written
 
     specs = [
@@ -225,7 +240,10 @@ def generate_badges(
 
     if stars is not None:
         stars_target = out_dir / "stars.svg"
-        stars_target.write_text(render_social_stars_svg(stars), encoding="utf-8")
+        stars_target.write_text(
+            render_social_badge_svg("Stars", stars, left_w=54, label_w10=270, label_x10=355),
+            encoding="utf-8",
+        )
         written.append(stars_target)
 
     return written
